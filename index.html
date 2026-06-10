@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delta-Wye / Wye-Delta Calculator | Visual Network Converter</title>
+    <style>
+        :root {
+            --bg-base: #0B0C10;
+            --surface: #1F2833;
+            --accent-cyan: #66FCF1;
+            --accent-teal: #45A29E;
+            --text-main: #C5C6C7;
+            --border: rgba(255,255,255,0.1);
+            --font-stack: 'Inter', system-ui, sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: var(--font-stack); }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1.5rem;
+        }
+
+        .dashboard {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            width: 100%;
+            max-width: 800px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            overflow: hidden;
+        }
+
+        .header { padding: 1.5rem; border-bottom: 1px solid var(--border); text-align: center; }
+        .header h1 { color: #fff; font-size: 1.4rem; letter-spacing: 1px; }
+        .header span { color: var(--accent-teal); font-size: 0.85rem; font-family: monospace; }
+
+        .tabs { display: flex; background: rgba(0,0,0,0.2); }
+        .tab {
+            flex: 1; padding: 1rem; text-align: center; cursor: pointer;
+            font-size: 0.9rem; font-weight: 600; text-transform: uppercase;
+            color: rgba(197, 198, 199, 0.5); transition: 0.3s;
+        }
+        .tab.active { color: var(--accent-cyan); background: rgba(102, 252, 241, 0.05); border-bottom: 2px solid var(--accent-cyan); }
+
+        .workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; padding: 2rem; }
+
+        /* Visual SVG Schematic */
+        .schematic-box {
+            background: #111; border: 1px dashed var(--border); border-radius: 8px;
+            display: flex; justify-content: center; align-items: center; padding: 1rem;
+            position: relative;
+        }
+        svg { width: 100%; max-width: 300px; height: auto; }
+        
+        .node { fill: var(--text-main); }
+        .line-active { stroke: var(--accent-cyan); stroke-width: 4; stroke-linecap: round; }
+        .line-result { stroke: #e21414; stroke-width: 4; stroke-linecap: round; }
+        
+        /* Adjusted label styles to handle longer strings */
+        .label { fill: #fff; font-family: monospace; font-size: 12px; font-weight: bold; text-anchor: middle; }
+        .label-result { fill: #E2B714; font-family: monospace; font-size: 12px; font-weight: bold; text-anchor: middle; }
+        .label-input { fill: var(--accent-cyan); font-family: monospace; font-size: 12px; font-weight: bold; text-anchor: middle; }
+        .val-label { fill: #888; font-family: monospace; font-size: 10px; text-anchor: middle; }
+
+        /* Controls */
+        .controls { display: flex; flex-direction: column; justify-content: center; gap: 1rem; }
+        
+        .input-group { background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 6px; border-left: 3px solid var(--accent-cyan); }
+        .input-group.result { border-left-color: #E2B714; background: rgba(226, 183, 20, 0.05); }
+        
+        label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: bold; color: #fff; margin-bottom: 0.5rem; }
+        input {
+            width: 100%; background: #111; border: 1px solid var(--border);
+            color: var(--accent-cyan); padding: 0.6rem; border-radius: 4px; font-family: monospace; outline: none;
+        }
+        input:focus { border-color: var(--accent-cyan); }
+        
+        .result-val { font-size: 1.2rem; font-family: monospace; color: #E2B714; font-weight: bold; }
+
+        @media (max-width: 650px) { .workspace { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard">
+        <div class="header">
+            <h1>Schematic Mapper</h1>
+            <span>Δ-Y/Y-Δ Calculator</span>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" id="tab-d2w" onclick="setMode('d2w')">Convert Δ to Y</div>
+            <div class="tab" id="tab-w2d" onclick="setMode('w2d')">Convert Y to Δ</div>
+        </div>
+
+        <div class="workspace">
+            <div class="schematic-box">
+                <svg viewBox="-20 -10 260 220" id="circuit-svg">
+                    <circle cx="100" cy="20" r="5" class="node" />
+                    <circle cx="20" cy="160" r="5" class="node" />
+                    <circle cx="180" cy="160" r="5" class="node" />
+                    <text x="100" y="5" class="val-label">Node 1</text>
+                    <text x="10" y="180" class="val-label">Node 2</text>
+                    <text x="190" y="180" class="val-label">Node 3</text>
+
+                    <line x1="20" y1="160" x2="180" y2="160" class="line-active" id="line-ra" /> <line x1="100" y1="20" x2="180" y2="160" class="line-active" id="line-rb" /> <line x1="100" y1="20" x2="20" y2="160" class="line-active" id="line-rc" /> <text x="100" y="150" class="label-input" id="lbl-ra">Ra</text>
+                    <text x="175" y="85" class="label-input" id="lbl-rb">Rb</text>
+                    <text x="25" y="85" class="label-input" id="lbl-rc">Rc</text>
+
+                    <circle cx="100" cy="105" r="4" class="node" id="wye-center" style="display:none;" />
+                    <line x1="100" y1="20" x2="100" y2="105" class="line-result" id="line-r1" style="display:none;" /> <line x1="20" y1="160" x2="100" y2="105" class="line-result" id="line-r2" style="display:none;" /> <line x1="180" y1="160" x2="100" y2="105" class="line-result" id="line-r3" style="display:none;" /> <text x="135" y="65" class="label-result" id="lbl-r1" style="display:none;">R1</text>
+                    <text x="50" y="140" class="label-result" id="lbl-r2" style="display:none;">R2</text>
+                    <text x="150" y="140" class="label-result" id="lbl-r3" style="display:none;">R3</text>
+                </svg>
+            </div>
+
+            <div class="controls" id="control-panel">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        let mode = 'd2w';
+
+        function buildUI() {
+            const panel = document.getElementById('control-panel');
+            panel.innerHTML = ''; 
+
+            if (mode === 'd2w') {
+                panel.innerHTML += createInput('Ra', 'Bottom', 'in-ra');
+                panel.innerHTML += createInput('Rb', 'Right', 'in-rb');
+                panel.innerHTML += createInput('Rc', 'Left', 'in-rc');
+                
+                panel.innerHTML += createOutput('R1', 'Top Stem', 'out-r1');
+                panel.innerHTML += createOutput('R2', 'Left Stem', 'out-r2');
+                panel.innerHTML += createOutput('R3', 'Right Stem', 'out-r3');
+                
+                setSVGVisibility('delta-active');
+            } else {
+                panel.innerHTML += createInput('R1', 'Top Stem', 'in-r1');
+                panel.innerHTML += createInput('R2', 'Left Stem', 'in-r2');
+                panel.innerHTML += createInput('R3', 'Right Stem', 'in-r3');
+                
+                panel.innerHTML += createOutput('Ra', 'Bottom', 'out-ra');
+                panel.innerHTML += createOutput('Rb', 'Right', 'out-rb');
+                panel.innerHTML += createOutput('Rc', 'Left', 'out-rc');
+                
+                setSVGVisibility('wye-active');
+            }
+        }
+
+        function createInput(id, position, domId) {
+            return `
+            <div class="input-group">
+                <label>${id} <span>(${position})</span></label>
+                <input type="number" id="${domId}" placeholder="0" step="any" oninput="calculate()">
+            </div>`;
+        }
+
+        function createOutput(id, position, domId) {
+            return `
+            <div class="input-group result">
+                <label>${id} <span>(${position})</span></label>
+                <div class="result-val" id="${domId}">0.000 Ω</div>
+            </div>`;
+        }
+
+        function setSVGVisibility(state) {
+            const lines = ['ra', 'rb', 'rc', 'r1', 'r2', 'r3'];
+            lines.forEach(l => {
+                document.getElementById(`line-${l}`).style.display = 'block';
+                document.getElementById(`lbl-${l}`).style.display = 'block';
+            });
+            document.getElementById('wye-center').style.display = 'block';
+
+            if (state === 'delta-active') {
+                document.getElementById('line-ra').setAttribute('class', 'line-active');
+                document.getElementById('line-rb').setAttribute('class', 'line-active');
+                document.getElementById('line-rc').setAttribute('class', 'line-active');
+                document.getElementById('line-r1').setAttribute('class', 'line-result');
+                document.getElementById('line-r2').setAttribute('class', 'line-result');
+                document.getElementById('line-r3').setAttribute('class', 'line-result');
+
+                document.getElementById('lbl-ra').setAttribute('class', 'label-input');
+                document.getElementById('lbl-rb').setAttribute('class', 'label-input');
+                document.getElementById('lbl-rc').setAttribute('class', 'label-input');
+                document.getElementById('lbl-r1').setAttribute('class', 'label-result');
+                document.getElementById('lbl-r2').setAttribute('class', 'label-result');
+                document.getElementById('lbl-r3').setAttribute('class', 'label-result');
+            } else {
+                document.getElementById('line-r1').setAttribute('class', 'line-active');
+                document.getElementById('line-r2').setAttribute('class', 'line-active');
+                document.getElementById('line-r3').setAttribute('class', 'line-active');
+                document.getElementById('line-ra').setAttribute('class', 'line-result');
+                document.getElementById('line-rb').setAttribute('class', 'line-result');
+                document.getElementById('line-rc').setAttribute('class', 'line-result');
+
+                document.getElementById('lbl-r1').setAttribute('class', 'label-input');
+                document.getElementById('lbl-r2').setAttribute('class', 'label-input');
+                document.getElementById('lbl-r3').setAttribute('class', 'label-input');
+                document.getElementById('lbl-ra').setAttribute('class', 'label-result');
+                document.getElementById('lbl-rb').setAttribute('class', 'label-result');
+                document.getElementById('lbl-rc').setAttribute('class', 'label-result');
+            }
+        }
+
+        function setMode(newMode) {
+            mode = newMode;
+            document.getElementById('tab-d2w').classList.toggle('active', mode === 'd2w');
+            document.getElementById('tab-w2d').classList.toggle('active', mode === 'w2d');
+            buildUI();
+            calculate();
+        }
+
+        function calculate() {
+            if (mode === 'd2w') {
+                const raInput = document.getElementById('in-ra').value;
+                const rbInput = document.getElementById('in-rb').value;
+                const rcInput = document.getElementById('in-rc').value;
+
+                const ra = parseFloat(raInput) || 0;
+                const rb = parseFloat(rbInput) || 0;
+                const rc = parseFloat(rcInput) || 0;
+
+                const sum = ra + rb + rc;
+                let r1 = 0, r2 = 0, r3 = 0;
+
+                if (sum > 0) {
+                    r1 = (rb * rc) / sum; 
+                    r2 = (ra * rc) / sum; 
+                    r3 = (ra * rb) / sum; 
+                }
+
+                // Update Side Panel
+                document.getElementById('out-r1').innerText = r1.toFixed(3) + ' Ω';
+                document.getElementById('out-r2').innerText = r2.toFixed(3) + ' Ω';
+                document.getElementById('out-r3').innerText = r3.toFixed(3) + ' Ω';
+
+                // Update Schematic Labels (Inputs + Outputs)
+                document.getElementById('lbl-ra').textContent = raInput ? `Ra = ${raInput} Ω` : 'Ra';
+                document.getElementById('lbl-rb').textContent = rbInput ? `Rb = ${rbInput} Ω` : 'Rb';
+                document.getElementById('lbl-rc').textContent = rcInput ? `Rc = ${rcInput} Ω` : 'Rc';
+                
+                document.getElementById('lbl-r1').textContent = `R1 = ${r1.toFixed(3)} Ω`;
+                document.getElementById('lbl-r2').textContent = `R2 = ${r2.toFixed(3)} Ω`;
+                document.getElementById('lbl-r3').textContent = `R3 = ${r3.toFixed(3)} Ω`;
+
+            } else {
+                const r1Input = document.getElementById('in-r1').value;
+                const r2Input = document.getElementById('in-r2').value;
+                const r3Input = document.getElementById('in-r3').value;
+
+                const r1 = parseFloat(r1Input) || 0;
+                const r2 = parseFloat(r2Input) || 0;
+                const r3 = parseFloat(r3Input) || 0;
+
+                let ra = 0, rb = 0, rc = 0;
+
+                if (r1 > 0 && r2 > 0 && r3 > 0) {
+                    const num = (r1 * r2) + (r2 * r3) + (r3 * r1);
+                    ra = num / r1; 
+                    rb = num / r2; 
+                    rc = num / r3; 
+                }
+
+                // Update Side Panel
+                document.getElementById('out-ra').innerText = ra.toFixed(3) + ' Ω';
+                document.getElementById('out-rb').innerText = rb.toFixed(3) + ' Ω';
+                document.getElementById('out-rc').innerText = rc.toFixed(3) + ' Ω';
+
+                // Update Schematic Labels (Inputs + Outputs)
+                document.getElementById('lbl-r1').textContent = r1Input ? `R1 = ${r1Input} Ω` : 'R1';
+                document.getElementById('lbl-r2').textContent = r2Input ? `R2 = ${r2Input} Ω` : 'R2';
+                document.getElementById('lbl-r3').textContent = r3Input ? `R3 = ${r3Input} Ω` : 'R3';
+
+                document.getElementById('lbl-ra').textContent = `Ra = ${ra.toFixed(3)} Ω`;
+                document.getElementById('lbl-rb').textContent = `Rb = ${rb.toFixed(3)} Ω`;
+                document.getElementById('lbl-rc').textContent = `Rc = ${rc.toFixed(3)} Ω`;
+            }
+        }
+
+        // Initialize
+        buildUI();
+    </script>
+</body>
+</html>
